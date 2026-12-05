@@ -72,12 +72,14 @@ const MoneyApi = (() => {
    * カテゴリは支出とは別のマスタ（KIND='INCOME_CATEGORY'）だが、支出と同じく
    * 「名前」で送ればサーバが解決する。**未カテゴリだと money 側で確定できない**
    * （確定の必須項目）ので、判っているものは必ず載せる。
+   * 入金口座（account）も名前で送る（money の口座＝銀行・現金のどれか。それ以外の名前は空になる）。
    * @return {string|null} uuid
    */
-  const registerIncome = ({ name, date, amount, category, note, fixedCostId, fixedCostYm }) =>
+  const registerIncome = ({ name, date, amount, category, account, note, fixedCostId, fixedCostYm }) =>
     _register('income', {
       date: _fmtDate(date), name, amount,
       category: category || null, note: note || null,
+      ...(account === undefined ? {} : { account: account || null }),
       fixed_cost_id: fixedCostId || null, fixed_cost_ym: fixedCostYm || null,
     }, name);
 
@@ -136,11 +138,17 @@ const MoneyApi = (() => {
       category: category || null, method_pay: methodPay || null, payee: payee || null,
       url: url || null, note: note || null, expense_ratio: expenseRatio || 0,
     }, name);
-  /** 収入を更新する（カテゴリは名前でOK＝サーバ解決）。@return {boolean} */
-  const updateIncome = (uuid, { name, date, amount, category, note }) =>
+  /**
+   * 収入を更新する（カテゴリ・入金口座は名前でOK＝サーバ解決）。
+   * 入金口座は**渡された時だけ送る**＝送らなければ money 側の値をそのまま残す
+   * （口座を持たない呼び出し元から更新して、アプリで付けた口座を消さない）。
+   * @return {boolean}
+   */
+  const updateIncome = (uuid, { name, date, amount, category, account, note }) =>
     _update('income', uuid, {
       date: _fmtDate(date), name, amount,
       category: category || null, note: note || null,
+      ...(account === undefined ? {} : { account: account || null }),
     }, name);
 
   /** 支出を削除する。@return {boolean} */
@@ -202,7 +210,9 @@ const MoneyApi = (() => {
    * スプレッドシート マスタ更新用の名称リストを取得する。
    * categories は支出カテゴリ（KIND='EXPENSE_CATEGORY'）、incomeCategories は
    * 収入カテゴリ（KIND='INCOME_CATEGORY'）＝軸が違う別マスタなので混ぜない。
-   * @return {object} {spendingNames, incomeNames, categories, incomeCategories, payees, methodPay}
+   * methodPay は支出の支払方法として選べる名前（残高だけの口座は含まない）、accounts は
+   * 収入の入金口座として選べる名前（銀行・現金）。
+   * @return {object} {spendingNames, incomeNames, categories, incomeCategories, payees, methodPay, accounts}
    */
   const getMasters = () => {
     const r = _request('get', '/api/masters');
