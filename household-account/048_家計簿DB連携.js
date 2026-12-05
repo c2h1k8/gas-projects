@@ -176,13 +176,14 @@ const MoneyApi = (() => {
    * FX の約定を1件登録する（POST /api/fx/fills）。新規か決済かは money が振り分ける
    * （反対の売買の未決済が無ければ新規、あれば確認待ち）。同じ注文番号がもうあれば何もしない。
    * 通貨ペアは**名前**（"USD/JPY"）で送る＝money が M_CODE_MASTER から引く（支出のカテゴリと同じ）。
-   * @param {{orderNum, tradeDate, pair, directionCd, lot, price}} f
+   * 売買は buy / sell（money は区分も売買も番号ではなく値で持つ）。
+   * @param {{orderNum, tradeDate, pair, direction, lot, price}} f
    * @return {{created: boolean, kind?: 'entry'|'pending'}|null} 失敗/未設定は null
    */
   const registerFxFill = (f) => {
     const r = _request('post', '/api/fx/fills', {
       order_num: f.orderNum, trade_date: f.tradeDate, pair: f.pair,
-      direction_cd: f.directionCd, lot: f.lot, price: f.price,
+      direction: f.direction, lot: f.lot, price: f.price,
     });
     if (!r) return null;
     const ok = r.code >= 200 && r.code < 300;

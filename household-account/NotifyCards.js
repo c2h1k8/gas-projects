@@ -44,7 +44,7 @@ const NotifyCards = (() => {
     type: 'box', layout: 'vertical', spacing: 'none', margin: 'md',
     contents: [
       { type: 'box', layout: 'horizontal', contents: [
-        text(`${f.directionCd === '001' ? '▲買' : '▼売'} ${f.lot} Lot`, { size: 'sm', color: color || DARK, weight: 'bold', flex: 4 }),
+        text(`${f.direction === 'buy' ? '▲買' : '▼売'} ${f.lot} Lot`, { size: 'sm', color: color || DARK, weight: 'bold', flex: 4 }),
         text(`@${Number(f.price).toFixed(3)}`, { size: 'sm', color: DARK, align: 'end', flex: 4 }),
       ] },
       text(`${f.pair}・${String(f.tradeDate).slice(5, 16)}・${f.orderNum}`, { size: 'xs', color: GRAY, wrap: true }),
@@ -55,7 +55,7 @@ const NotifyCards = (() => {
     /**
      * FX の約定メールの登録結果（1カード集約）。
      * 確認待ち＝新規か決済かが決まらない約定（反対の売買の建玉がある）。money の画面で振り分ける。
-     * @param {{entry, pending, fail}} r 各 [{pair, directionCd, lot, price, orderNum, tradeDate}]
+     * @param {{entry, pending, fail}} r 各 [{pair, direction, lot, price, orderNum, tradeDate}]
      * @param {string|null} url ポジション照会の URL
      */
     fxFillResult: ({ entry, pending, fail }, url) => {
