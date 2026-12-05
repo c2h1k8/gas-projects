@@ -37,8 +37,6 @@ copy_files() {
 
 # プロジェクトごとのコピー設定
 copy_files "household-account" "common"       "CoreUtils.js" "DateUtils.js" "GoogleApi.js" "Loading.html" "LoadingUi.js" "Props.js" "SpreadUtils.js" "LineUtil.js"
-copy_files "notion-checked-time" "common"       "CoreUtils.js" "Props.js"
-copy_files "notion-checked-time" "notion-common" "NotionApi.js" "NotionPayload.js"
 copy_files "line-attendance"     "common"        "CoreUtils.js" "Props.js" "GoogleApi.js" "LockUtil.js" "DateUtils.js" "LineUtil.js"
 copy_files "gmail-auto-delete"  "common"        "CoreUtils.js" "Props.js" "SpreadUtils.js"
 copy_files "attendance-summary" "common"        "DateUtils.js" "Props.js" "CoreUtils.js" "StepDialog.js" "StepDialogView.html"

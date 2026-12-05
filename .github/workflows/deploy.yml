@@ -19,10 +19,6 @@ on:
         description: 'household-account'
         type: boolean
         default: false
-      notion-checked-time:
-        description: 'notion-checked-time'
-        type: boolean
-        default: false
       gmail-auto-delete:
         description: 'gmail-auto-delete'
         type: boolean
@@ -76,7 +72,6 @@ jobs:
             sel=""
             [ "${{ inputs['line-attendance'] }}" = "true" ]   && sel="$sel line-attendance"
             [ "${{ inputs['household-account'] }}" = "true" ]  && sel="$sel household-account"
-            [ "${{ inputs['notion-checked-time'] }}" = "true" ] && sel="$sel notion-checked-time"
             [ "${{ inputs['gmail-auto-delete'] }}" = "true" ]  && sel="$sel gmail-auto-delete"
             echo "DISPATCH_PROJECTS=$(echo $sel | xargs)" >> "$GITHUB_ENV"
           fi

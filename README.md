@@ -1,22 +1,20 @@
 # gas-projects
 
-Google Apps Script（GAS）で作成した個人用自動化ツール群を、[clasp](https://github.com/google/clasp) でローカル管理しているモノレポです。LINE Bot・Notion・Gmail・スプレッドシートを組み合わせ、勤怠管理や家計簿などの日常タスクを自動化しています。
+Google Apps Script（GAS）で作成した個人用自動化ツール群を、[clasp](https://github.com/google/clasp) でローカル管理しているモノレポです。LINE Bot・Gmail・スプレッドシートを組み合わせ、勤怠管理や家計簿などの日常タスクを自動化しています。
 
-各プロジェクトは独立した GAS プロジェクトで、共通コードは `common/` / `notion-common/` で一元管理し、`scripts/copy-common.sh` で各プロジェクトへコピーして利用します。
+各プロジェクトは独立した GAS プロジェクトで、共通コードは `common/` で一元管理し、`scripts/copy-common.sh` で各プロジェクトへコピーして利用します。
 
 ## 構成
 
 ```
 gas-projects/
 ├── common/              # 全プロジェクト共通ユーティリティ（コピー元）
-├── notion-common/       # Notion 連携共通モジュール（コピー元）
 ├── scripts/             # 共通コードのコピースクリプト
 │
 ├── line-attendance/     # LINE Bot による勤怠管理
 ├── attendance-summary/  # 勤務表の年月サマリと支払額の算出
 ├── project-hours/       # 案件ごとの日々の工数管理
 ├── household-account/   # 家計簿（money API + LINE + AI）
-├── notion-checked-time/ # Notion チェック日時の自動記録
 ├── gmail-auto-delete/   # Gmail 自動削除
 └── line-messaging-api/  # LINE Messaging API ラッパー（GAS ライブラリ）
 ```
@@ -103,11 +101,6 @@ LINE 通知（メール自動登録の結果）も **money API 経由で送信**
 
 依存ライブラリ: `LineUtil`, `Parser`
 
-### notion-checked-time — Notion チェック日時の自動記録
-Notion DB で「チェックボックスが ON かつ日付が空」のページを検索し、現在日時を日付プロパティに自動記録します。複数 DB を `CHECK_ITEM_LIST` で設定可能。
-
-エントリポイント: `UpdateCheckedTime`（時間主導型トリガー想定）
-
 ### gmail-auto-delete — Gmail 自動削除
 スプレッドシートの「設定」シートに記載した条件（件名・差出人・宛先・ラベル・既読/未読・スター・受信からの経過日数など）から Gmail 検索クエリを組み立て、該当メールをゴミ箱へ移動します。除外条件（NOT）にも対応。
 
@@ -135,12 +128,6 @@ LINE Messaging API（テキスト・スタンプ・確認/ボタン/カルーセ
 | `LoadingUi.js` / `Loading.html` | 1 回の実行で終わる処理のローディング表示。既存の処理を `withLoading()` で包み、`LoadingUI.hint()` で今の作業を変える（終わった作業は履歴に残る）。件数が分かれば `LoadingUI.progress()` で進捗バーを進める。失敗は理由を出したまま閉じない |
 | `StepDialog.js` / `StepDialogView.html` | 手順を 1 つずつ実行する進捗ダイアログ。プロジェクト側で `STEP_DIALOG_ACTIONS` に手順を定義する。手順の一覧・状態・所要時間・進捗バー・確認の選択肢・結果の表を出す。手順が分かっている・時間が長い・確認や結果が要る処理に使う（使い方はファイル冒頭） |
 
-### `notion-common/`
-| ファイル | 役割 |
-| --- | --- |
-| `NotionApi.js` | Notion API クライアント（ページ検索・更新など） |
-| `NotionPayload.js` | Notion プロパティ／フィルタ／ページ構築用クラス群 |
-
 ## セットアップ
 
 ### 前提
@@ -148,7 +135,7 @@ LINE Messaging API（テキスト・スタンプ・確認/ボタン/カルーセ
 - 各プロジェクトに `.clasp.json`（スクリプト ID 設定、git 管理外）が必要
 
 ### 1. 共通コードのコピー
-`common/` / `notion-common/` を変更したら、各プロジェクトへ反映します。
+`common/` を変更したら、各プロジェクトへ反映します。
 
 ```bash
 bash scripts/copy-common.sh
@@ -160,7 +147,7 @@ bash scripts/copy-common.sh
 各プロジェクトには `properties.example.js`（例: household-account は `823_properties.example.js`）があり、`setScriptProps` 関数で必要なスクリプトプロパティを設定する雛形を示しています。
 
 1. `properties.example.js` を `properties.js` にコピー
-2. `YOUR_xxx` を実際の値（LINE トークン・Notion トークン・Gemini API キー・各種 ID など）に置換
+2. `YOUR_xxx` を実際の値（LINE トークン・Gemini API キー・各種 ID など）に置換
 3. GAS エディタで `setScriptProps` を手動実行してスクリプトプロパティに登録
 
 `properties.js`（実値）と `.clasp.json` は `.gitignore` により git 管理外です。
@@ -177,7 +164,7 @@ clasp push
 
 `CLAUDE.md` に定めた手順に従います。
 
-1. **GAS エディタへ反映**: `common/` / `notion-common/` を変更した場合は先に `scripts/copy-common.sh` を実行 → 各プロジェクトで `clasp push`
+1. **GAS エディタへ反映**: `common/` を変更した場合は先に `scripts/copy-common.sh` を実行 → 各プロジェクトで `clasp push`
 2. **動作確認**: ユーザーが GAS エディタまたは実動作で確認
 3. **コミット / プッシュ**: 明示的な指示後に実行
 
@@ -185,6 +172,5 @@ clasp push
 - Google Apps Script（V8 ランタイム）
 - clasp（ローカル開発・デプロイ）
 - LINE Messaging API
-- Notion API
 - Gemini API（メール解析）
 - タイムゾーン: `Asia/Tokyo`
