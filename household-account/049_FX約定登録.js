@@ -24,7 +24,8 @@ const MainProcFxFill = (() => {
   /**
    * 本文から約定を読む。読めなければ null。
    * 通貨ペアは "USD/JPY" の**名前**で返す（money がマスタから引く＝GAS はコード表を持たない）。
-   * @return {{pair, directionCd, lot, price, orderNum}|null}
+   * 売買は money の値そのもの（buy / sell）で返す。
+   * @return {{pair, direction, lot, price, orderNum}|null}
    */
   const parse = (body, setting) => {
     const { FIELDS, SIDE_BUY, SIDE_SELL, LOT_UNIT, CURRENCY } = setting;
@@ -36,12 +37,12 @@ const MainProcFxFill = (() => {
     const [a, b] = (kv[FIELDS.PAIR] || '').split('/').map((x) => CURRENCY[x.trim()] || x.trim());
     const pair = a && b ? `${a}/${b}` : '';
     const side = kv[FIELDS.SIDE] || '';
-    const directionCd = side.includes(SIDE_BUY) ? '001' : side.includes(SIDE_SELL) ? '002' : '';
+    const direction = side.includes(SIDE_BUY) ? 'buy' : side.includes(SIDE_SELL) ? 'sell' : '';
     const qty = parseFloat((kv[FIELDS.QTY] || '').replace(/[^\d.]/g, ''));
     const price = parseFloat((kv[FIELDS.PRICE] || '').replace(/[^\d.]/g, ''));
     const orderNum = (kv[FIELDS.ORDER] || '').replace(/\s/g, '');
-    if (!pair || !directionCd || !qty || !price || !orderNum) return null;
-    return { pair, directionCd, lot: Math.round(qty / (LOT_UNIT || 10000)), price, orderNum };
+    if (!pair || !direction || !qty || !price || !orderNum) return null;
+    return { pair, direction, lot: Math.round(qty / (LOT_UNIT || 10000)), price, orderNum };
   };
 
   return {
