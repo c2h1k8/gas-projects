@@ -31,6 +31,8 @@ const Constants = (function () {
         LINE_CATEGORY: 8,
         LINE_METHOD_PAY: 9,
         EXCEPT_WORD: 10,
+        // 収入の入金口座（money の口座のうち銀行・現金）。既存の列を動かさないよう末尾に足す
+        ACCOUNT: 11,
       },
       RNG_NAME: {
         EXCEPT_WORD: '除外ワード',

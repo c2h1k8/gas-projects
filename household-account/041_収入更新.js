@@ -11,6 +11,8 @@ const MainProcIncome = (() => {
 
   // 列の並びは「支出更新」と同じ（項目名→カテゴリ→日付→金額→…→備考）。
   // money 側が収入を支出と同じ形にそろえたので、シートも読み替えの要らない並びにする。
+  // 入金口座（money の口座＝銀行・現金の名前）は備考の後ろ＝既存の列を動かさずに足すため。
+  // 見出しが無いシートでは読まれず（undefined）、送らない＝アプリで付けた口座を消さない。
   const IDX = {
     CHK: 0,
     ID: 1,
@@ -19,6 +21,7 @@ const MainProcIncome = (() => {
     DATE: 4,
     AMOUNT: 5,
     NOTE: 6,
+    ACCOUNT: 7,
   };
 
   const RNG = {
@@ -85,10 +88,11 @@ const MainProcIncome = (() => {
       it.date,
       it.amount,
       it.note || "",
+      it.account || "",
     ]);
 
   const sortRows = (rows) => {
-    // outData: [id, title, category, date, amount, note]
+    // outData: [id, title, category, date, amount, note, account]
     const sortMap = new Map();
     sortMap.set(3, false); // 日付降順
     sortMap.set(4, true); // 金額昇順
@@ -139,13 +143,15 @@ const MainProcIncome = (() => {
     const amount = row[IDX.AMOUNT];
     const category = row[IDX.CATEGORY];
     const note = row[IDX.NOTE];
+    const account = row[IDX.ACCOUNT]; // 列が無ければ undefined＝送らない
 
     const date = row[IDX.DATE] ? row[IDX.DATE] : new Date();
 
     const title = rawTitle;
 
-    // カテゴリ/備考も送る（カテゴリは名前でOK＝サーバが収入カテゴリのコードへ解決）
+    // カテゴリ/入金口座/備考も送る（どれも名前でOK＝サーバがコードへ解決）
     const payload = { name: title, date, amount, category, note };
+    if (account !== undefined) payload.account = account;
 
     if (id) {
       MoneyApi.updateIncome(id, payload);

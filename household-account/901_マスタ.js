@@ -51,7 +51,8 @@ const MainProcMaster = (() => {
       [C.EXPENSE_CATEGORY]: m.categories ?? [],
       [C.INCOME_CATEGORY]: m.incomeCategories ?? [],
       [C.PAYEE]: m.payees ?? [],
-      [C.METHOD_PAY]: m.methodPay ?? [],
+      [C.METHOD_PAY]: m.methodPay ?? [],   // 支出の支払方法（支払いに使わない口座は含まない）
+      [C.ACCOUNT]: m.accounts ?? [],       // 収入の入金口座（銀行・現金）
     };
     const resultMap = new Map();
     for (const col of colList) {
