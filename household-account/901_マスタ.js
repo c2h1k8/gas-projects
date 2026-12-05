@@ -81,7 +81,7 @@ const MainProcMaster = (() => {
   return {
     update: () => {
       const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(Constants.SHEET_MASTER.NAME);
-      // 自動取得列（Notion等）を出力
+      // 自動取得列を出力
       const resultMap = getData()
       if (resultMap) {
         for (const key of resultMap.keys()) {

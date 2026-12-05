@@ -12,15 +12,15 @@
 # 対象決定ロジック:
 #   - workflow_dispatch: 指定プロジェクト（all なら全部）
 #   - pull_request: 直接変更されたプロジェクト ∪ 変更された共通ファイルを使うプロジェクト。
-#       共通ファイル(common/notion-common)の使用先は copy-common.sh の設定から逆引きする。
+#       共通ファイル(common)の使用先は copy-common.sh の設定から逆引きする。
 #       scripts/ や .github/ などGASに無関係な変更は対象に含めない。
 set -euo pipefail
 
 ALL_PROJECTS=$(echo "$SCRIPT_IDS" | jq -r 'keys[]')
 
-# common/notion-common の変更ファイルを使用するプロジェクトを
+# common の変更ファイルを使用するプロジェクトを
 # scripts/copy-common.sh の設定から逆引きする。
-#   $1: 共通ディレクトリ名（common / notion-common）
+#   $1: 共通ディレクトリ名（common）
 #   $2: ファイル名
 common_users() {
   local dir="$1" file="$2"
@@ -52,7 +52,7 @@ determine_targets() {
   # ※ grep はマッチ無しで終了コード1を返すため、|| true で set -e 中断を防ぐ
   direct=$(printf '%s\n' "$changed" | grep -E '^[^/]+/' | cut -d/ -f1 || true)
 
-  common_changed=$(printf '%s\n' "$changed" | grep -E '^(common|notion-common)/' || true)
+  common_changed=$(printf '%s\n' "$changed" | grep -E '^common/' || true)
   from_common=""
   while IFS= read -r cf; do
     [ -z "$cf" ] && continue
