@@ -183,7 +183,7 @@ const MoneyApi = (() => {
   /**
    * FX の約定を1件登録する（POST /api/fx/fills）。新規か決済かは money が振り分ける
    * （反対の売買の未決済が無ければ新規、あれば確認待ち）。同じ注文番号がもうあれば何もしない。
-   * 通貨ペアは**名前**（"USD/JPY"）で送る＝money が M_CODE_MASTER から引く（支出のカテゴリと同じ）。
+   * 通貨ペアは**名前**（"USD/JPY"）で送る＝money が M_CODE_MASTER から引く（カテゴリなどと同じく名前で送り、どの表から引くかは money が決める）。
    * 売買は buy / sell（money は区分も売買も番号ではなく値で持つ）。
    * @param {{orderNum, tradeDate, pair, direction, lot, price}} f
    * @return {{created: boolean, kind?: 'entry'|'pending'}|null} 失敗/未設定は null
@@ -208,8 +208,8 @@ const MoneyApi = (() => {
 
   /**
    * スプレッドシート マスタ更新用の名称リストを取得する。
-   * categories は支出カテゴリ（KIND='EXPENSE_CATEGORY'）、incomeCategories は
-   * 収入カテゴリ（KIND='INCOME_CATEGORY'）＝軸が違う別マスタなので混ぜない。
+   * categories は支出カテゴリ（money 側は専用の表 M_EXPENSE_CATEGORY）、incomeCategories は
+   * 収入カテゴリ（M_CODE_MASTER の KIND='INCOME_CATEGORY'）＝軸が違う別マスタなので混ぜない。
    * methodPay は支出の支払方法として選べる名前（残高だけの口座は含まない）、accounts は
    * 収入の入金口座として選べる名前（銀行・現金）。
    * @return {object} {spendingNames, incomeNames, categories, incomeCategories, payees, methodPay, accounts}
