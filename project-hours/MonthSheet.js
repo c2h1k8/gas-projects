@@ -3,6 +3,7 @@
  *
  * 1日に案件枠を設定シートの数だけ並べ、各枠で「案件（プルダウン）と工数」を入力します。
  * 日合計・月合計・見込み・案件別集計はすべてシート上の数式なので、入力するとその場で反映されます。
+ * 有休など自分の休みは「休」の列に印を付け、会社の休み（設定シート）とともに見込みから外します。
  *
  * 工数の入力単位（時間／分）・案件の選び方・案件枠の数は作成時に設定シートから決め、そのシートでは固定です。
  * 作成時の値はシートの開発者メタデータに残し、サマリと報告シートへの反映が値の意味を知るのに使います。
@@ -61,18 +62,31 @@ const MonthSheet = (function () {
     return summary + 1; // サマリが無ければ先頭（-1 + 1 = 0）
   };
 
-  /** 作成時の入力単位・案件の選び方・案件枠の数を返します（メタデータが読めなければ既定値）。 */
+  /**
+   * 作成時の入力単位・案件の選び方・案件枠の数を返します（メタデータが読めなければ既定値）。
+   * shift は日合計から右の列のずれ（「休」の列を足す前に作った月シートは -1。見出しで見分ける）。
+   * 作成済みの月シートの列を読むときは、Layout の列番号にこれを足す。
+   */
   const settingsOf = (sheet) => {
     const meta = new Map(sheet.getDeveloperMetadata().map((m) => [m.getKey(), m.getValue()]));
     return {
       unit: meta.get(Layout.META.UNIT) || Layout.UNIT.HOURS,
       pick: meta.get(Layout.META.PICK) || Layout.PICK.LABEL,
       slots: Number(meta.get(Layout.META.SLOTS)) || Layout.SETTINGS.SLOTS.value,
+      shift: sheet.getRange(C.HEADER_ROW, C.OFF).getValue() === C.OFF_HEADER ? 0 : -1,
     };
   };
 
   /** 案件枠の番号（0始まり）の一覧 */
   const slotIndexes_ = (slots) => [...Array(slots).keys()];
+
+  /**
+   * 日付 d（日付だけの値の式）が会社の休み（設定シート）に入っていれば 1 以上になる式。
+   * 終了日が空欄の行は開始日の1日だけとして数える。
+   * @param from / to 開始日・終了日の範囲の式
+   */
+  const companyOffExpr_ = (d, from, to) =>
+    `(COUNTIFS(${from}, "<="&${d}, ${to}, ">="&${d})+COUNTIFS(${from}, ${d}, ${to}, ""))`;
 
   /** 入力値（時間または分）を時:分の値（日の割合）に直す式 */
   const toDuration_ = (unit, expr) => `(${expr})/${unit === Layout.UNIT.MINUTES ? 1440 : 24}`;
@@ -83,8 +97,9 @@ const MonthSheet = (function () {
    * SUMIF のワイルドカードではなく文字列の一致で比べる。
    * @param prefix 他シートから参照するときのシート名（'2026-10'!）。同じシート内なら ''
    * @param keys { code, name, short } それぞれ数式（変数名や "P001" のような文字列リテラル）
+   * @param shift 列のずれ（settingsOf の shift。今のレイアウトなら 0）
    */
-  const sumExpr_ = (prefix, pick, slots, keys, first, last) => {
+  const sumExpr_ = (prefix, pick, slots, keys, first, last, shift = 0) => {
     const sep = Layout.LABEL_SEPARATOR;
     const match = {
       [Layout.PICK.LABEL]: (r) => `(LEFT(${r}, LEN(${keys.code})+${sep.length})=${keys.code}&"${sep}")`,
@@ -94,8 +109,8 @@ const MonthSheet = (function () {
       [Layout.PICK.SHORT]: (r) => `(${keys.short}<>"")*(${r}&""=${keys.short})`,
     }[pick];
     return slotIndexes_(slots).map((i) => {
-      const code = a1(Layout.slotCodeCol(i));
-      const hours = a1(Layout.slotHoursCol(i));
+      const code = a1(Layout.slotCodeCol(i) + shift);
+      const hours = a1(Layout.slotHoursCol(i) + shift);
       const r = `${prefix}$${code}$${first}:$${code}$${last}`;
       return `SUMPRODUCT(${match(r)}*${prefix}$${hours}$${first}:$${hours}$${last})`;
     }).join(' + ');
@@ -126,6 +141,7 @@ const MonthSheet = (function () {
     const headers = new Array(width).fill('');
     headers[C.DATE - 1] = '日付';
     headers[C.DOW - 1] = '曜日';
+    headers[C.OFF - 1] = C.OFF_HEADER;
     headers[C.DAY_TOTAL - 1] = '日合計';
     for (let i = 0; i < slots; i++) {
       headers[Layout.slotCodeCol(i) - 1] = `案件 ${i + 1}`;
@@ -148,25 +164,31 @@ const MonthSheet = (function () {
       const cells = hoursCols.map((c) => `${a1(c)}${row}`).join(',');
       totals.push([`=IF(COUNT(${cells})=0, "", ${toDuration_(unit, `SUM(${cells})`)})`]);
       // 土曜は青、日曜・祝日は赤の行にする（日合計の列は合計の色のまま）
+      // 自分の休み・会社の休みは後から決まるので、条件付き書式で同じ赤にする
       if (isSat || isSun || isHoliday) {
         const fg = isSat ? Style.COLOR.SAT_FG : Style.COLOR.HOLIDAY_FG;
         const bg = isSat ? Style.COLOR.SAT_BG : Style.COLOR.HOLIDAY_BG;
         sheet.getRange(row, C.DATE, 1, 2).setFontColor(fg).setFontWeight('bold').setBackground(bg);
+        sheet.getRange(row, C.OFF).setBackground(bg);
         sheet.getRange(row, C.FIRST_SLOT, 1, width - C.FIRST_SLOT + 1).setBackground(bg);
       }
     }
     sheet.getRange(first, C.DATE, days, 2).setValues(rows).setHorizontalAlignment('center');
     sheet.getRange(first, C.DATE, days, 1).setNumberFormat('M/d');
+    sheet.getRange(first, C.OFF, days, 1).insertCheckboxes().setHorizontalAlignment('center');
     sheet.getRange(first, C.DAY_TOTAL, days, 1).setFormulas(totals).setNumberFormat(Layout.HM_FORMAT)
       .setFontWeight('bold').setFontColor(Style.COLOR.TOTAL_FG).setBackground(Style.COLOR.TOTAL_BG).setHorizontalAlignment('center');
     sheet.setRowHeights(first, days, 26);
     Style.rowLines(sheet.getRange(first, 1, days, width));
 
     // 月合計・見込み・稼働日数
-    // 見込み＝月合計＋今日以降でまだ入力の無い営業日（平日かつ祝日でない日）×所定労働時間
+    // 見込み＝月合計＋今日以降でまだ入力の無い営業日×所定労働時間
+    // 営業日は、平日かつ祝日でなく、「休」に印が無く、会社の休み（設定シート）にも入っていない日
     const monthTotal = `${a1(C.DAY_TOTAL)}${C.TOTAL_ROW}`;
+    const off = SettingsSheet.offDaysRefs();
     const remaining = `SUMPRODUCT((WEEKDAY(${col(C.DATE)}, 2)<6)*ISERROR(SEARCH("${Layout.HOLIDAY_MARK}", ${col(C.DOW)}))`
-      + `*(INT(${col(C.DATE)})>=TODAY())*(${col(C.DAY_TOTAL)}=""))`;
+      + `*(INT(${col(C.DATE)})>=TODAY())*(${col(C.DAY_TOTAL)}="")*(${col(C.OFF)}<>TRUE)`
+      + `*(MAP(${col(C.DATE)}, LAMBDA(d, ${companyOffExpr_('INT(d)', off.from, off.to)}))=0))`;
     sheet.getRange(C.TOTAL_ROW, C.LABEL_COL, 3, 1).setValues([['月合計'], ['見込み'], ['稼働日数']]);
     sheet.getRange(C.TOTAL_ROW, C.DAY_TOTAL, 3, 1).setFormulas([
       [`=SUM(${col(C.DAY_TOTAL)})`],
@@ -174,7 +196,7 @@ const MonthSheet = (function () {
       [`=COUNT(${col(C.DAY_TOTAL)})`],
     ]);
     [C.TOTAL_ROW, C.FORECAST_ROW, C.WORK_DAYS_ROW].forEach((r) => {
-      sheet.getRange(r, C.LABEL_COL, 1, 2).merge();
+      sheet.getRange(r, C.LABEL_COL, 1, C.DAY_TOTAL - C.LABEL_COL).merge();
       sheet.setRowHeight(r, 28);
     });
     sheet.getRange(C.TOTAL_ROW, C.LABEL_COL, 3, 1).setFontColor(Style.COLOR.MUTED).setFontSize(9).setHorizontalAlignment('right');
@@ -183,7 +205,8 @@ const MonthSheet = (function () {
     sheet.getRange(C.TOTAL_ROW, C.DAY_TOTAL, 3, 1).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(Style.COLOR.INK);
     sheet.getRange(C.TOTAL_ROW, C.DAY_TOTAL).setFontSize(14).setFontColor(Style.COLOR.ACCENT);
     sheet.getRange(C.FORECAST_ROW, C.LABEL_COL)
-      .setNote('月合計に、今日以降でまだ入力していない営業日を所定労働時間（設定シート）で埋めた分を足した値です。');
+      .setNote('月合計に、今日以降でまだ入力していない営業日を所定労働時間（設定シート）で埋めた分を足した値です。'
+        + '「休」に印を付けた日と、設定シートの「会社の休み」の日は足しません。');
 
     // 案件別集計（月合計の右に、案件枠の列に合わせて横に並べる）
     const cap = slots * C.AGG_ROWS;
@@ -231,6 +254,7 @@ const MonthSheet = (function () {
     sheet.setFrozenColumns(C.DAY_TOTAL);
     sheet.setColumnWidth(C.DATE, 56);
     sheet.setColumnWidth(C.DOW, 56);
+    sheet.setColumnWidth(C.OFF, 36);
     sheet.setColumnWidth(C.DAY_TOTAL, 76);
     for (let i = 0; i < slots; i++) {
       sheet.setColumnWidth(Layout.slotCodeCol(i), 170);
@@ -238,9 +262,10 @@ const MonthSheet = (function () {
     }
     sheet.setColumnWidth(note, 220);
 
-    // 入力欄（案件・工数・備考）以外は数式や自動生成なので、編集時に警告を出す
+    // 入力欄（休・案件・工数・備考）以外は数式や自動生成なので、編集時に警告を出す
     const protection = sheet.protect().setDescription('日付・合計・集計は自動生成のため編集不可').setWarningOnly(true);
     protection.setUnprotectedRanges([
+      sheet.getRange(first, C.OFF, days, 1),
       sheet.getRange(first, C.FIRST_SLOT, days, slots * 2),
       sheet.getRange(first, note, days, 1),
     ]);
@@ -265,7 +290,7 @@ const MonthSheet = (function () {
       + `TAKE(WRAPROWS(pairs, ${slots * 2}, ""), ${C.AGG_ROWS}))), "")`;
   };
 
-  /** 条件付き書式（入力漏れ・同じ案件の重複・日合計の超過・今日の行）。 */
+  /** 条件付き書式（入力漏れ・同じ案件の重複・日合計の超過・今日の行・休みの行）。 */
   const setConditionalRules_ = (sheet, first, days, slots) => {
     const rules = [];
     // 案件と工数は2つ揃って1件。片方だけ入っていたら両方を赤くする
@@ -307,14 +332,33 @@ const MonthSheet = (function () {
       .setBackground(Style.COLOR.TODAY_BG)
       .setRanges([sheet.getRange(first, 1, days, Layout.noteCol(slots))])
       .build());
+    // 自分の休み（休に印）・会社の休み（設定シート）の行は、日曜・祝日と同じ赤にする（日合計の列は合計の色のまま）。
+    // 条件付き書式は他のシートを直接参照できないので、設定シートの範囲は INDIRECT で引く
+    const off = SettingsSheet.offDaysRefs();
+    const date = `INT($${a1(C.DATE)}${first})`;
+    const isOff = `=OR($${a1(C.OFF)}${first}=TRUE, `
+      + `${companyOffExpr_(date, `INDIRECT("${off.from}")`, `INDIRECT("${off.to}")`)}>0)`;
+    rules.push(SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied(isOff)
+      .setBackground(Style.COLOR.HOLIDAY_BG).setFontColor(Style.COLOR.HOLIDAY_FG).setBold(true)
+      .setRanges([sheet.getRange(first, C.DATE, days, 2)])
+      .build());
+    rules.push(SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied(isOff)
+      .setBackground(Style.COLOR.HOLIDAY_BG)
+      .setRanges([
+        sheet.getRange(first, C.OFF, days, 1),
+        sheet.getRange(first, C.FIRST_SLOT, days, Layout.noteCol(slots) - C.FIRST_SLOT + 1),
+      ])
+      .build());
     sheet.setConditionalFormatRules(rules);
   };
 
-  /** サマリが参照するセル（A1形式、シート名付き） */
-  const cellRef_ = (name, row, col) => `${Layout.sheetRef(name)}$${a1(col)}$${row}`;
-  const totalRef = (name) => cellRef_(name, C.TOTAL_ROW, C.DAY_TOTAL);
-  const forecastRef = (name) => cellRef_(name, C.FORECAST_ROW, C.DAY_TOTAL);
-  const workDaysRef = (name) => cellRef_(name, C.WORK_DAYS_ROW, C.DAY_TOTAL);
+  /** サマリが参照する月合計・見込み・稼働日数のセル（A1形式、シート名付き。列のずれは月シートごとに合わせる） */
+  const cellRef_ = (sheet, row) => `${Layout.sheetRef(sheet.getName())}$${a1(C.DAY_TOTAL + settingsOf(sheet).shift)}$${row}`;
+  const totalRef = (sheet) => cellRef_(sheet, C.TOTAL_ROW);
+  const forecastRef = (sheet) => cellRef_(sheet, C.FORECAST_ROW);
+  const workDaysRef = (sheet) => cellRef_(sheet, C.WORK_DAYS_ROW);
 
   /**
    * サマリに置く「その月のある案件の工数（時:分）」の数式。
@@ -322,11 +366,11 @@ const MonthSheet = (function () {
    */
   const projectTotalFormula = (sheet, project) => {
     const name = sheet.getName();
-    const { unit, pick, slots } = settingsOf(sheet);
+    const { unit, pick, slots, shift } = settingsOf(sheet);
     const { first, last } = dayRows_(name);
     const lit = (v) => `"${String(v).replace(/"/g, '""')}"`;
     const keys = { code: lit(project.code), name: lit(project.name), short: lit(project.short) };
-    return `=${toDuration_(unit, sumExpr_(Layout.sheetRef(name), pick, slots, keys, first, last))}`;
+    return `=${toDuration_(unit, sumExpr_(Layout.sheetRef(name), pick, slots, keys, first, last, shift))}`;
   };
 
   /**
@@ -335,7 +379,7 @@ const MonthSheet = (function () {
    * @return [{ date, project, minutes }]（日付順、同じ日は projects の順）
    */
   const readEntries = (sheet, projects) => {
-    const { unit, pick, slots } = settingsOf(sheet);
+    const { unit, pick, slots, shift } = settingsOf(sheet);
     const { first, days } = dayRows_(sheet.getName());
     const sep = Layout.LABEL_SEPARATOR;
     const find = {
@@ -345,14 +389,14 @@ const MonthSheet = (function () {
       [Layout.PICK.SHORT]: (v) => projects.find((p) => p.short !== '' && v === p.short),
     }[pick];
     const perMinute = unit === Layout.UNIT.MINUTES ? 1 : 60;
-    const values = sheet.getRange(first, 1, days, Layout.noteCol(slots)).getValues();
+    const values = sheet.getRange(first, 1, days, Layout.noteCol(slots) + shift).getValues();
     const entries = [];
     values.forEach((row) => {
       const date = row[C.DATE - 1];
       const perDay = new Map();
       for (let i = 0; i < slots; i++) {
-        const value = String(row[Layout.slotCodeCol(i) - 1]).trim();
-        const hours = row[Layout.slotHoursCol(i) - 1];
+        const value = String(row[Layout.slotCodeCol(i) + shift - 1]).trim();
+        const hours = row[Layout.slotHoursCol(i) + shift - 1];
         if (!value || typeof hours !== 'number' || hours <= 0) continue;
         const project = find(value);
         if (!project) continue;
@@ -370,7 +414,7 @@ const MonthSheet = (function () {
   const focusToday = (sheet) => {
     const today = new Date();
     if (sheet.getName() !== nameOf(today)) return;
-    sheet.getRange(C.FIRST_DAY_ROW + today.getDate() - 1, C.FIRST_SLOT).activate();
+    sheet.getRange(C.FIRST_DAY_ROW + today.getDate() - 1, C.FIRST_SLOT + settingsOf(sheet).shift).activate();
   };
 
   return {

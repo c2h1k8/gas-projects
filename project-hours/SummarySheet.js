@@ -154,9 +154,9 @@ const SummarySheet = (function () {
         monthRows.set(name, first + rows.length);
         rows.push([
           `=HYPERLINK("#gid=${m.getSheetId()}", "${name}")`,
-          `=${MonthSheet.workDaysRef(name)}`,
-          `=${MonthSheet.totalRef(name)}`,
-          `=${MonthSheet.forecastRef(name)}`,
+          `=${MonthSheet.workDaysRef(m)}`,
+          `=${MonthSheet.totalRef(m)}`,
+          `=${MonthSheet.forecastRef(m)}`,
           '',
           '',
           ...projects.map((p) => MonthSheet.projectTotalFormula(m, p)),
