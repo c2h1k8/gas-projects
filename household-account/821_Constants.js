@@ -17,8 +17,8 @@ const Constants = (function () {
         HEADER: 2,
         DATA: 3,
       },
-      // 収入カテゴリ(E)は支出カテゴリ(D)の隣。money 側の M_CODE_MASTER が
-      // KIND='EXPENSE_CATEGORY' / 'INCOME_CATEGORY' と軸を分けて持つのに合わせる
+      // 収入カテゴリ(E)は支出カテゴリ(D)の隣。money 側が支出カテゴリ（M_EXPENSE_CATEGORY）と
+      // 収入カテゴリ（M_CODE_MASTER の KIND='INCOME_CATEGORY'）を別のマスタで持つのに合わせる
       // （収入は未カテゴリだと money 側で確定できないので、選択肢がここに要る）。
       COL: {
         CHK_TARGET: 1,
