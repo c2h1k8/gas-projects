@@ -74,7 +74,9 @@ const MainProc = (function () {
    * @param date 日時
    * @return 時刻
    */
-  const getTime = (date) => date ? DateUtils.formatDate(date, 'HH:mm') : date
+  // 勤務表の時刻セルは日付型のはず。文字列やエラー値（#VALUE! など）は空として扱い、
+  // 1セルの不正で集計全体が落ちないようにする。
+  const getTime = (date) => date instanceof Date ? DateUtils.formatDate(date, 'HH:mm') : ''
 
   /**
    * 時間を分に変換します。
@@ -752,7 +754,8 @@ const MainProc = (function () {
    */
   const summaryData = ({ totalTime, workDays, diffTotal, workedTotal, rawTotal }, showForecast) => {
     let forecast = null;
-    if (showForecast) {
+    // 月合計セルが数式エラー（#VALUE! など）だと日付型でないため、見込みは出さない
+    if (showForecast && totalTime instanceof Date) {
       const forecastHour = (totalTime.getDate() + 1) * 24 + totalTime.getHours();
       const forecastMin = DateUtils.formatDate(totalTime, 'mm');
       forecast = `${forecastHour}:${forecastMin}`;
@@ -1185,6 +1188,33 @@ const MainProc = (function () {
     if (splitWords[0] === 'k') {
       return getRestInfo(replyToken, splitWords.slice(1));
     }
+    // 時刻・日付として読めない語は勤務表に書かない。
+    // 1語だけの入力は退社時刻として扱うため、検査しないと「list」などがそのまま退社セルに入り、
+    // 実働と月合計が #VALUE! になって集計（リスト・登録カード）がすべて失敗する。
+    const info = parseWorkWords_(splitWords);
+    if (info && isValidWorkInfo_(info)) return info;
+    LineManager.replyFlex(replyToken, '取得失敗', FlexCards.result({ status: 'ng', title: '勤怠情報が取得できませんでした', subtitle: '「使い方」で入力例を確認できます' }));
+    return null;
+  }
+
+  /** 'HHmm'（addZeroPadding後）または 'H:mm' の時刻か。'-' は「更新しない」なので可。 */
+  const isValidTimeWord_ = (time) => {
+    if (time === undefined || time === '-') return true;
+    const m = String(time).match(/^(\d{1,2}):?(\d{2})$/);
+    return !!m && Number(m[2]) < 60 && Number(m[1]) < 48;
+  };
+
+  /** 解釈した勤怠情報が勤務表に書ける値か（日付として読める・時刻が数字）。 */
+  const isValidWorkInfo_ = ({ date, start, end }) => {
+    if (!(date instanceof Date) || isNaN(date.getTime())) return false;
+    return isValidTimeWord_(start) && isValidTimeWord_(end);
+  };
+
+  /**
+   * 空白で区切った語を勤怠情報に変換します（値の妥当性は見ない）。
+   * @return 勤怠情報 / 語数が合わなければnull
+   */
+  const parseWorkWords_ = (splitWords) => {
     // 勤怠区分取得
     let type = TYPE.WORKING;
     if (splitWords[0].match(/^[r|h|d|w|c]$/)) {
@@ -1243,7 +1273,7 @@ const MainProc = (function () {
           'end': addZeroPadding(splitWords[2]),
         }
     }
-    LineManager.replyFlex(replyToken, '取得失敗', FlexCards.result({ status: 'ng', title: '勤怠情報が取得できませんでした', subtitle: '「使い方」で入力例を確認できます' }));
+    return null;
   }
 
   /**
