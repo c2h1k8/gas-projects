@@ -27,8 +27,21 @@ const MainProc = (function () {
     w: 'HOLIDAY_WORKING',
     c: 'CLEAR',
   }
+  // 会社の休み（毎年・月-日）。土日・祝日のほかに休む日
+  const COMPANY_OFF_DAYS = ['12-31', '01-01', '01-02', '01-03'];
   // テストモードフラグ（スプレッドシート操作をスキップする）
   let _testMode = false;
+
+  /** 営業日か（土日・祝日・会社の休みを除く）。勤怠の判定では DateUtils.isBizDate を直接使わずこちらを使う */
+  const isBizDate_ = (date) =>
+    !COMPANY_OFF_DAYS.includes(DateUtils.formatDate(date, 'MM-dd')) && DateUtils.isBizDate(date);
+
+  /** 指定日が属する月の最終営業日を取得します。 */
+  const getLastBizDate_ = (date) => {
+    const d = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+    while (!isBizDate_(d)) d.setDate(d.getDate() - 1);
+    return d;
+  };
 
   const buildSignature_ = () => [
     '',
@@ -550,7 +563,7 @@ const MainProc = (function () {
     // 区分を決める前に、登録できない日はここで弾く
     if (replySubmittedLock_(replyToken, date)) return;
     // 非営業日はもともと休みなので、休暇にすると有休を無駄に消化してしまう
-    if (!DateUtils.isBizDate(date)) {
+    if (!isBizDate_(date)) {
       LineManager.replyFlex(replyToken, '休日', FlexCards.result({
         status: 'info',
         title: '休日のため休暇の登録は不要です',
@@ -611,7 +624,7 @@ const MainProc = (function () {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
     for (; d <= to; d.setDate(d.getDate() + 1)) {
       const date = new Date(d);
-      if (!DateUtils.isBizDate(date)) {
+      if (!isBizDate_(date)) {
         days.push({ label: label(date), status: 'holiday' });
         continue;
       }
@@ -727,7 +740,7 @@ const MainProc = (function () {
       return { through: lastDay, showTotals: true, showForecast: false };
     }
     // 当月：今日で打ち切る。最終営業日以降は見込みを出さない
-    const lastBizDate = DateUtils.getBizDatePrev(new Date(now.getFullYear(), now.getMonth() + 1, 1), false);
+    const lastBizDate = getLastBizDate_(now);
     return { through: now, showTotals: true, showForecast: now.getDate() < lastBizDate.getDate() };
   };
 
@@ -832,7 +845,7 @@ const MainProc = (function () {
   const countDayType_ = (type, dayDate, diff, dayCounts) => {
     switch (type) {
       case TYPE.WORKING:
-        if (!(dayDate instanceof Date) || DateUtils.isBizDate(dayDate)) return 'work';
+        if (!(dayDate instanceof Date) || isBizDate_(dayDate)) return 'work';
         if (!diff) return '';
         dayCounts.holidayWork++;
         return 'extra';
@@ -1105,7 +1118,7 @@ const MainProc = (function () {
     let count = 0;
     const d = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() + 1);
     for (; d <= toDate; d.setDate(d.getDate() + 1)) {
-      if (DateUtils.isBizDate(d)) count++;
+      if (isBizDate_(d)) count++;
     }
     return count;
   };
@@ -1495,7 +1508,7 @@ const MainProc = (function () {
         break;
       default:
         // 出社
-        if (!DateUtils.isBizDate(date)) {
+        if (!isBizDate_(date)) {
           // 非営業日の場合は休日出勤に変更
           type = TYPE.HOLIDAY_WORKING;
         }
@@ -1774,11 +1787,11 @@ const MainProc = (function () {
     const now = new Date();
     const yyyyMM = DateUtils.formatDate(now, 'yyyy年MM月');
     const submitted = Props.getValue(PKeys.LAST_SUBMIT_TIMESHEET) === yyyyMM;
-    const lastBizDate = DateUtils.getBizDatePrev(new Date(now.getFullYear(), now.getMonth() + 1, 1), false);
+    const lastBizDate = getLastBizDate_(now);
     // 本日〜最終営業日の残り営業日数（本日含む）
     let remaining = 0;
     for (let d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d <= lastBizDate; d.setDate(d.getDate() + 1)) {
-      if (DateUtils.isBizDate(d)) remaining++;
+      if (isBizDate_(d)) remaining++;
     }
     const subtitle = `${DateUtils.formatDate(now, 'yyyy年M月')}分\n最終営業日 ${DateUtils.formatDate(lastBizDate, 'M/d(aaa)')}（あと${remaining}営業日）`;
     const result = submitted
@@ -1872,7 +1885,7 @@ const MainProc = (function () {
     for (let i = 1; i <= 31; i++) {
       const targetDate = new Date(year, nextMonthIndex, i);
       const rowNo = 12 + i;
-      if (targetDate.getMonth() === nextMonthIndex && DateUtils.isBizDate(targetDate)) {
+      if (targetDate.getMonth() === nextMonthIndex && isBizDate_(targetDate)) {
         // 当月 かつ 営業日の場合はタイムカード時刻設定
         sheet.getRange(rowNo, COLUMN_META.START.NO).setValue(startTime);  // 出社
         sheet.getRange(rowNo, COLUMN_META.END.NO).setValue(endTime);      // 退社
@@ -1977,7 +1990,7 @@ const MainProc = (function () {
 
       const type = row[COLUMN_META.TYPE.IDX];
       if (isLeaveType(type) || type === TYPE.HOLIDAY_WORKING) continue;
-      if (!DateUtils.isBizDate(dayDate)) continue;
+      if (!isBizDate_(dayDate)) continue;
 
       const punch = punchLog.get(DateUtils.formatDate(dayDate, 'yyyy-MM-dd')) || { start: false, end: false };
       if (punch.start && punch.end) continue;
@@ -2245,7 +2258,7 @@ const MainProc = (function () {
     // 勤務表未提出チェック（23時のみ・最終営業日に未提出なら通知）
     let timesheetUnsubmitted = false;
     if (mode === 'night') {
-      const lastBizDate = DateUtils.getBizDatePrev(new Date(now.getFullYear(), now.getMonth() + 1, 1), false);
+      const lastBizDate = getLastBizDate_(now);
       const isLastBizDay = now.getDate() === lastBizDate.getDate();
       const yyyyMM = DateUtils.formatDate(now, 'yyyy年MM月');
       timesheetUnsubmitted = isLastBizDay && Props.getValue(PKeys.LAST_SUBMIT_TIMESHEET) !== yyyyMM;
